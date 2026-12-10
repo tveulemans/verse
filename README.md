@@ -36,6 +36,6 @@ To run it on your computer instead: `python3 -m http.server` in this folder, the
 ## Files
 
 - `index.html`, `app.js`, `styles.css`: the app. `app.js` starts with the pure helpers (parsing lyrics, scoring a line), then the screens.
-- `kit/`: the shared style kit (colours, bundled fonts, common components), the same one Tempo and Pitch use. Verse's accent is `blue` (set on `<html data-accent>`).
+- `kit/`: the shared style kit (colours, bundled fonts, common components), the same one Tempo and Pitch use. The accent is the kit's default teal; set `<html data-accent="blue">` (or `violet`, `rose`) to change it.
 - `sw.js`, `manifest.webmanifest`, `icons/`: offline use and installing.
 - `capacitor.config.json`, `scripts/`, `.github/workflows/build-apk.yml`: the Android build.
