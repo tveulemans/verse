@@ -221,7 +221,7 @@ function viewLibrary(){
   wrap.append(list,h('button',{type:'button',class:'btn primary wide',text:'Add a song',on:{click:function(){go({name:'edit',id:null});}}}));
   wrap.append(backupBlock());
   wrap.append(syncBlock());
-  wrap.append(h('p',{class:'small',id:'sync',text:footText()}));
+  wrap.append(h('p',{class:'small',id:'sync',text:footText(),hidden:syncOpen}));
   app.append(wrap);
 }
 function backupBlock(){
@@ -267,7 +267,7 @@ function syncBlock(){
     h('div',{class:'field'},h('label',{for:'sync-token',text:'Token'}),token),
     h('div',{class:'row'},save,now,off),msg));
   box.open=syncOpen;
-  box.addEventListener('toggle',function(){syncOpen=box.open;});
+  box.addEventListener('toggle',function(){syncOpen=box.open;var f=document.getElementById('sync');if(f)f.hidden=box.open;});
   return box;
 }
 
