@@ -99,7 +99,7 @@ function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(
 
 /* ---------- data ---------- */
 var EXAMPLE='Twinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.';
-function seedLib(){return {v:1,updatedAt:0,songs:[{id:'example',title:'Twinkle, Twinkle, Little Star',artist:'Traditional',example:true,lyrics:EXAMPLE,stats:{lines:{},words:{best:{}}}}]};}
+function seedLib(){return {v:1,updatedAt:0,gone:{},songs:[{id:'example',title:'Twinkle, Twinkle, Little Star',artist:'Traditional',example:true,lyrics:EXAMPLE,stats:{lines:{},words:{best:{}}}}]};}
 function fixSong(s){s.stats=s.stats||{};s.stats.lines=s.stats.lines||{};s.stats.words=s.stats.words||{};s.stats.words.best=s.stats.words.best||{};s.stats.words.w=s.stats.words.w||{};return s;}
 function loadLocal(){
   try{var s=localStorage.getItem(LS_KEY);if(s){var o=JSON.parse(s);if(o&&Array.isArray(o.songs))return o;}}catch(e){}
@@ -118,10 +118,69 @@ function solidCount(s){
   return n;
 }
 
-/* ---------- storage (this device only; use Backup to move songs to another device) ---------- */
-var SYNC_TEXT={local:'Saved on this device. Use Backup and restore to move your songs to another device.'};
-var sync='local';
-function touch(){lib.updatedAt=Date.now();saveLocal();}
+/* ---------- storage and sync ----------
+ * Everything is saved on this device. With a token set, it is also merged with data.json in a private repository (sync.js). */
+var LS_SYNC='verse.sync';
+var syncCfg={token:'',repo:'tveulemans/verse-data',last:0};
+try{var c=JSON.parse(localStorage.getItem(LS_SYNC)||'null');if(c)for(var ck in syncCfg)if(c[ck]!=null)syncCfg[ck]=c[ck];}catch(e){}
+function saveSyncCfg(){try{localStorage.setItem(LS_SYNC,JSON.stringify(syncCfg));}catch(e){}}
+function clock(t){return new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}
+var syncStatus=!syncCfg.token?'Sync is off.':syncCfg.last?'Last synced at '+clock(syncCfg.last)+'.':'Not synced yet.';
+var syncing=false,syncAgain=false,syncTimer=0;
+function footText(){return syncCfg.token?syncStatus:'Saved on this device. Turn on sync to share your songs between devices.';}
+function showSync(t){
+  syncStatus=t;
+  var a=document.getElementById('sync-msg'),b=document.getElementById('sync');
+  if(a)a.textContent=t;
+  if(b)b.textContent=footText();
+}
+function touch(){lib.updatedAt=Date.now();saveLocal();scheduleSync();}
+function scheduleSync(){
+  if(!syncCfg.token)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(syncNow,4000);
+}
+/* Update the songs in place: the open screen holds on to them. */
+function applyMerged(m){
+  var before=view.id?getSong(view.id):null,lyrics=before&&before.lyrics;
+  var changed=!VerseSync.same(lib,m);
+  if(!changed)return;
+  var mine={};lib.songs.forEach(function(s){mine[s.id]=s;});
+  lib.songs=m.songs.map(function(r){
+    var s=mine[r.id]||{};
+    Object.keys(s).forEach(function(k){if(!(k in r))delete s[k];});
+    return fixSong(Object.assign(s,r));
+  });
+  lib.gone=m.gone;saveLocal();
+  if(view.name==='library')render();
+  else if(view.id&&!getSong(view.id))go({name:'library'});
+  else if(view.name==='song'&&before&&before.lyrics!==lyrics)render();
+}
+async function syncNow(){
+  if(!syncCfg.token||!syncCfg.repo)return;
+  if(syncing){syncAgain=true;return;}
+  syncing=true;showSync('Syncing…');
+  try{
+    var remote=VerseSync.remote(syncCfg);
+    for(var attempt=0;attempt<3;attempt++){
+      var rem=await remote.get();
+      var merged=VerseSync.merge(lib,rem&&rem.data);
+      applyMerged(merged);
+      if(!rem||!VerseSync.same(merged,rem.data)){
+        try{await remote.put(merged,rem&&rem.sha);}
+        catch(e){if(e.conflict&&attempt<2)continue;throw e;}
+      }
+      break;
+    }
+    syncCfg.last=Date.now();saveSyncCfg();
+    showSync('Synced at '+clock(syncCfg.last)+'.');
+  }catch(e){
+    showSync(e&&e.status?e.message:navigator.onLine===false?'You are offline. Syncing will resume when you are back online.':'Sync failed: '+((e&&e.message)||'unknown error'));
+  }finally{
+    syncing=false;
+    if(syncAgain){syncAgain=false;scheduleSync();}
+  }
+}
 
 /* ---------- navigation ---------- */
 var view={name:'library'};
@@ -161,7 +220,8 @@ function viewLibrary(){
   });
   wrap.append(list,h('button',{type:'button',class:'btn primary wide',text:'Add a song',on:{click:function(){go({name:'edit',id:null});}}}));
   wrap.append(backupBlock());
-  wrap.append(h('p',{class:'small',id:'sync',text:SYNC_TEXT[sync]}));
+  wrap.append(syncBlock());
+  wrap.append(h('p',{class:'small',id:'sync',text:footText()}));
   app.append(wrap);
 }
 function backupBlock(){
@@ -173,7 +233,7 @@ function backupBlock(){
     try{
       var o=JSON.parse(box.value.trim());
       if(!o||!Array.isArray(o.songs))throw new Error('x');
-      lib=o;lib.songs.forEach(fixSong);touch();go({name:'library'});
+      o.songs.forEach(fixSong);lib=VerseSync.restamp(o,lib,Date.now());touch();go({name:'library'});
     }catch(e){msg.className='err';msg.textContent='That is not a valid backup. Copy it again from the other device.';}
   });
   copyBtn.addEventListener('click',function(){
@@ -183,6 +243,32 @@ function backupBlock(){
   });
   out.append(h('p',{class:'small',text:'Coming from the old By Heart page? Open it, tap Copy backup, then paste here and restore.'}),copyBtn,box,restore,msg);
   return h('details',{class:'more'},h('summary',{text:'Backup and restore'}),out);
+}
+
+var syncOpen=false;
+function syncBlock(){
+  var repo=h('input',{id:'sync-repo',type:'text',value:syncCfg.repo,autocomplete:'off',autocapitalize:'off',spellcheck:'false'});
+  var token=h('input',{id:'sync-token',type:'password',autocomplete:'off',placeholder:syncCfg.token?'(saved on this device)':'github_pat_…'});
+  var msg=h('p',{class:'small',id:'sync-msg','aria-live':'polite',text:syncStatus});
+  var save=h('button',{type:'button',class:'btn primary',text:'Save and sync',on:{click:function(){
+    var r=repo.value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'');
+    var t=token.value.trim()||syncCfg.token;
+    if(!/^[\w.-]+\/[\w.-]+$/.test(r)){showSync('Enter the repository as owner/name.');return;}
+    if(!t){showSync('Paste the access token first.');return;}
+    syncCfg.repo=r;syncCfg.token=t;saveSyncCfg();token.value='';token.placeholder='(saved on this device)';syncNow();
+  }}});
+  var now=h('button',{type:'button',class:'btn',text:'Sync now',on:{click:function(){if(syncCfg.token)syncNow();else showSync('Save the repository and token first.');}}});
+  var off=h('button',{type:'button',class:'btn',text:'Turn off',on:{click:function(){
+    syncCfg.token='';saveSyncCfg();clearTimeout(syncTimer);token.placeholder='github_pat_…';showSync('Sync is off. Your data stays on this device and in the repository.');
+  }}});
+  var box=h('details',{class:'more'},h('summary',{text:'Sync between devices'}),h('div',{class:'stack'},
+    h('p',{class:'small',text:'Keeps your songs and progress in a private GitHub repository. Create a fine-grained access token for that one repository, with “Contents: read and write”, and paste it on each device.'}),
+    h('div',{class:'field'},h('label',{for:'sync-repo',text:'Repository'}),repo),
+    h('div',{class:'field'},h('label',{for:'sync-token',text:'Token'}),token),
+    h('div',{class:'row'},save,now,off),msg));
+  box.open=syncOpen;
+  box.addEventListener('toggle',function(){syncOpen=box.open;});
+  return box;
 }
 
 /* ---------- editor ---------- */
@@ -208,14 +294,14 @@ function viewEdit(){
     if(!title){err.textContent='Add a title.';document.getElementById('f-title').focus();return;}
     if(!plainLines(lyrics).length){err.textContent='Add at least one line of lyrics.';document.getElementById('f-lyrics').focus();return;}
     var id;
-    if(s){s.title=title;s.artist=artist;s.lyrics=lyrics;s.example=false;id=s.id;}
-    else{id=uid();lib.songs.unshift(fixSong({id:id,title:title,artist:artist,lyrics:lyrics}));}
+    if(s){id=s.id;if(s.title!==title||s.artist!==artist||s.lyrics!==lyrics){s.title=title;s.artist=artist;s.lyrics=lyrics;s.example=false;s.mod=Date.now();}}
+    else{id=uid();lib.songs.unshift(fixSong({id:id,title:title,artist:artist,lyrics:lyrics,added:Date.now(),mod:Date.now()}));}
     touch();go({name:'song',id:id,mode:'read'});
   }}});
   var actions=h('div',{class:'row'},save);
   if(s){
-    actions.append(confirmButton('Reset progress','Tap again to reset','',function(){s.stats={lines:{},words:{best:{}}};touch();go({name:'song',id:s.id,mode:'read'});}));
-    actions.append(confirmButton('Delete song','Tap again to delete','danger',function(){lib.songs=lib.songs.filter(function(x){return x.id!==s.id;});touch();go({name:'library'});}));
+    actions.append(confirmButton('Reset progress','Tap again to reset','',function(){s.stats={lines:{},words:{best:{}}};s.reset=Date.now();fixSong(s);touch();go({name:'song',id:s.id,mode:'read'});}));
+    actions.append(confirmButton('Delete song','Tap again to delete','danger',function(){lib.songs=lib.songs.filter(function(x){return x.id!==s.id;});(lib.gone||(lib.gone={}))[s.id]=Date.now();touch();go({name:'library'});}));
   }
   wrap.append(actions);
   app.append(wrap);
@@ -243,7 +329,7 @@ function viewSong(){
   else if(view.mode==='learn')mountLearn(body,s);
   else mountRead(body,s);
 }
-function setFocus(s,a,b){s.focus={from:a,to:b};touch();render();}
+function setFocus(s,a,b){s.focus={from:a,to:b,t:Date.now()};touch();render();}
 function snippet(t){return t.length>34?t.slice(0,32)+'…':t;}
 function focusBar(s){
   var lines=plainLines(s.lyrics),n=lines.length;
@@ -367,7 +453,7 @@ function mountLearn(root,song){
     function saveLadder(){
       var s=getSong(song.id);if(!s)return;
       if(s.ladder&&s.ladder.k===k&&s.ladder.r===r)return;
-      s.ladder={k:k,r:r};touch();
+      s.ladder={k:k,r:r,t:Date.now()};touch();
     }
     var LABEL={read:'Read',half:'Half',letters:'Letters',memory:'Memory',link:'Link'};
     var TIP={read:'Read the line aloud, twice if you like.',half:'Fill in the missing words.',letters:'Every word shows its first letter.',memory:'The whole line from memory.',link:'Now the previous line and this one together.'};
@@ -666,7 +752,7 @@ function mountWords(root,song,opts){
     var s=getSong(song.id);if(!s)return;
     var st=s.stats.words.w||(s.stats.words.w={}),r=st[t.key]||(st[t.key]={ok:0,miss:0,last:1});
     if(ok){r.ok++;r.last=1;}else{r.miss++;r.last=0;}
-    touch();
+    r.t=Date.now();touch();
   }
   function shown(t){return Math.max(t.hl,hintAll?1:0);}
 
@@ -849,7 +935,7 @@ function mountLines(root,song){
     if(s){
       var k=norm(plain[idx]),st=s.stats.lines[k]||(s.stats.lines[k]={ok:0,miss:0,last:0});
       if(ok)st.ok++;else st.miss++;
-      st.last=ok?1:0;touch();
+      st.last=ok?1:0;st.t=Date.now();touch();
     }
     results.push({idx:idx,ok:ok});pos++;draw();
   }
@@ -928,4 +1014,9 @@ function mountLines(root,song){
 }
 
 render();
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible'&&Date.now()-syncCfg.last>120000)syncNow();
+});
+window.addEventListener('online',scheduleSync);
+syncNow();
 })();
