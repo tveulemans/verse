@@ -3,6 +3,6 @@
 set -euo pipefail
 rm -rf www
 mkdir -p www
-cp index.html app.js styles.css manifest.webmanifest sw.js www/
+cp index.html app.js sync.js styles.css manifest.webmanifest sw.js www/
 cp -r icons kit www/
 echo "www/ ready: $(find www -type f | wc -l) files"

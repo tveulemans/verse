@@ -2,11 +2,17 @@
 
 Learn song lyrics by heart. Paste the lyrics, pick how many lines to focus on, and practise them from memory: read them, climb a line at a time (Ladder), fade the words out, rebuild lines, or type the hidden words. Lines you get right become "solid"; the weak ones come back.
 
-It runs in the browser, needs no server and no account, and can be installed on a phone like an app. Songs and progress are kept on the device. To move them to another device, use **Backup and restore** on the song list: copy the backup on one device, paste it on the other. (The backup of the old By Heart page restores here too.)
+It runs in the browser, needs no server and no account, and can be installed on a phone like an app. Songs and progress are kept on the device and can be synced between devices (see **Sync**). You can also use **Backup and restore** on the song list: copy the backup on one device, paste it on the other. (The backup of the old By Heart page restores here too.)
 
 ## Use it
 
 Open the published page (see **Hosting**), then use the browser menu and choose **Add to Home screen** or **Install app**. After the first visit it also works offline.
+
+## Sync
+
+Songs and progress can be kept in a private GitHub repository so your phone and computer share them. Under **Sync between devices** on the song list, enter the repository (`owner/name`, by default `tveulemans/verse-data`), paste a fine-grained access token limited to that repository with "Contents: read and write", and tap **Save and sync**. Repeat on each device.
+
+Verse syncs when it opens, a few seconds after a change, and when you come back to it. Devices are merged: the newest result for each line and word is kept, and deletions and progress resets carry over. Display preferences stay on each device. Restoring a backup replaces the synced data too.
 
 ## Android app
 
@@ -36,6 +42,7 @@ To run it on your computer instead: `python3 -m http.server` in this folder, the
 ## Files
 
 - `index.html`, `app.js`, `styles.css`: the app. `app.js` starts with the pure helpers (parsing lyrics, scoring a line), then the screens.
+- `sync.js`: merging and the GitHub calls. Test with `node tests/sync.test.js`.
 - `kit/`: the shared style kit (colours, bundled fonts, common components), the same one Tempo and Pitch use. The accent is the kit's default teal; set `<html data-accent="blue">` (or `violet`, `rose`) to change it.
 - `sw.js`, `manifest.webmanifest`, `icons/`: offline use and installing.
 - `capacitor.config.json`, `scripts/`, `.github/workflows/build-apk.yml`: the Android build.
