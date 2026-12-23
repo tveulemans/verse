@@ -27,7 +27,7 @@ One-time setup: under the repository's **Settings, Secrets and variables, Action
 | `ANDROID_KEY_ALIAS` | the key's name inside the file |
 | `ANDROID_KEY_PASSWORD` | the key's password |
 
-Then open the **Actions** tab, run **Build APK** (it also runs on every push to `main`), and download the **verse-debug-apk** artifact from the finished run. It is a zip with `app-debug.apk` inside. Copy it to the phone, open it and allow the install once.
+Then open the **Actions** tab, press **Run workflow** on **Build APK**, and download the **verse-debug-apk** artifact from the finished run. It is a zip with `app-debug.apk` inside. The APK is uploaded only for runs started with **Run workflow**, and is kept for 1 day. Copy it to the phone, open it and allow the install once.
 
 Keep the key file out of the repository: this repository is public, and anyone with the key could sign an app that replaces yours. The website is served from the repository root as before; `scripts/prepare_www.sh` copies the files the app needs into `www/` for the build.
 
